@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senja Express: Canyon Courier</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --accent: #ea580c;
+    --accent-soft: #ff9a3d;
+    --sky: #3b82f6;
+    --ink: #0a1026;
+    --panel: rgba(10, 16, 38, 0.68);
+    --panel-line: rgba(255, 255, 255, 0.14);
+    --text: #f5f0e6;
+    --muted: #b8c0d8;
+    --good: #22cc66;
+    --warn: #ffb347;
+    --bad: #ff5544;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #1a1230; }
+  body { font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif; color: var(--text); }
+  #game, #game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 10px;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .label { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+
+  /* Top-left: score block */
+  #hud-scorebox { position: absolute; top: 14px; left: 14px; padding: 10px 14px; min-width: 190px; }
+  #hud-score { font-size: 34px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
+  #hud-combo { font-size: 14px; font-weight: 700; color: var(--accent-soft); min-height: 18px; }
+  #hud-timer { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #hud-phase { font-size: 11px; letter-spacing: 0.12em; color: var(--warn); }
+
+  /* Top-centre: stage + objective */
+  #hud-objective { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    padding: 8px 18px; text-align: center; min-width: 340px; }
+  #hud-stage { font-size: 15px; font-weight: 800; letter-spacing: 0.08em; color: #fff; }
+  #hud-hint { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  #hud-compass { position: relative; height: 18px; margin-top: 6px; overflow: hidden;
+    border-top: 1px solid var(--panel-line); font-size: 11px; color: var(--muted); }
+  #hud-compass span { position: absolute; transform: translateX(-50%); }
+
+  /* Top-right: minimap + checklist */
+  #hud-right { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+  #hud-minimap { width: 190px; height: 190px; border-radius: 10px; border: 1px solid var(--panel-line); }
+  #hud-checklist { padding: 8px 12px; font-size: 12px; }
+  #hud-checklist .check { padding: 2px 0; color: var(--muted); }
+  #hud-checklist .check .n { display: inline-block; width: 16px; height: 16px; line-height: 16px;
+    text-align: center; border-radius: 50%; background: rgba(255,255,255,0.12);
+    color: #fff; font-size: 10px; font-weight: 700; margin-right: 7px; }
+  #hud-checklist .check.active { color: #fff; }
+  #hud-checklist .check.active .n { background: var(--accent); }
+  #hud-checklist .check.done { color: var(--good); }
+  #hud-checklist .check.done .n { background: var(--good); }
+
+  /* Bottom-left: instruments */
+  #hud-instruments { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 10px; align-items: flex-end; }
+  #hud-attitude { width: 110px; height: 110px; border-radius: 50%; border: 1px solid var(--panel-line); background: var(--panel); }
+  #hud-gauges { padding: 10px 14px; }
+  #hud-gauges .row { display: flex; gap: 18px; }
+  #hud-gauges .cell .v { font-size: 22px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+  .bar { width: 130px; height: 8px; background: rgba(255,255,255,0.14); border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  .bar > div { height: 100%; border-radius: 4px; }
+  #hud-thr { background: var(--sky); width: 0%; }
+  #hud-fuel { background: var(--good); width: 100%; }
+  #hud-fuel.low { background: var(--bad); }
+  #hud-dmg { background: var(--bad); width: 0%; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .bar-row .bar { flex: 1; }
+
+  /* Bottom-right: controls hint */
+  #hud-keys { position: absolute; right: 14px; bottom: 14px; padding: 8px 12px; font-size: 11px;
+    color: var(--muted); line-height: 1.7; text-align: right; }
+  #hud-keys b { color: var(--text); background: rgba(255,255,255,0.12); border-radius: 4px; padding: 0 5px; }
+
+  /* Centre: banner + drop cue + feed */
+  #hud-banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+    font-size: 26px; font-weight: 800; letter-spacing: 0.06em; color: #fff;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.25s; text-align: center; white-space: nowrap; }
+  #hud-banner.show { opacity: 1; }
+  #hud-drop { position: absolute; top: 32%; left: 50%; transform: translateX(-50%);
+    font-size: 18px; font-weight: 800; color: #7dffab; text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+    opacity: 0; transition: opacity 0.2s; white-space: nowrap; }
+  #hud-drop.show { opacity: 1; }
+  #hud-feed { position: absolute; left: 14px; bottom: 150px; font-size: 12.5px; line-height: 1.9;
+    text-shadow: 0 1px 6px rgba(0,0,0,0.9); pointer-events: none; }
+  #hud-feed .feed-item { color: var(--text); }
+  #hud-feed .feed-item.good { color: #7dffab; font-weight: 700; }
+
+  /* Damage flash */
+  #hud-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 90px 30px rgba(255, 40, 20, 0.55); transition: opacity 0.3s; }
+  #hud-flash.hit { opacity: 1; }
+  /* Sunset vignette */
+  #hud-vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 62%, rgba(20, 8, 30, 0.42) 100%); }
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud-vignette"></div>
+<div id="hud-flash"></div>
+
+<div id="hud-scorebox" class="panel">
+  <div class="label">Score</div>
+  <div id="hud-score">00000</div>
+  <div id="hud-combo"></div>
+  <div><span id="hud-timer">00:00</span> &nbsp;·&nbsp; <span id="hud-phase">TAKEOFF</span></div>
+</div>
+
+<div id="hud-objective" class="panel">
+  <div id="hud-stage">STAGE 1/5: TAKEOFF</div>
+  <div id="hud-hint">Full throttle. Rotate at 70 kt</div>
+  <div id="hud-compass"></div>
+</div>
+
+<div id="hud-right">
+  <canvas id="hud-minimap" width="190" height="190"></canvas>
+  <div id="hud-checklist" class="panel"></div>
+</div>
+
+<div id="hud-instruments">
+  <canvas id="hud-attitude" width="110" height="110"></canvas>
+  <div id="hud-gauges" class="panel">
+    <div class="row">
+      <div class="cell"><div class="label">Airspeed</div><div class="v" id="hud-speed">0 kt</div></div>
+      <div class="cell"><div class="label">Altitude</div><div class="v" id="hud-alt">0 ft</div></div>
+      <div class="cell"><div class="label">Vert speed</div><div class="v" id="hud-vsi">+0 fpm</div></div>
+      <div class="cell"><div class="label">Heading</div><div class="v" id="hud-hdg">000°</div></div>
+    </div>
+    <div class="bar-row"><span>THR</span><div class="bar"><div id="hud-thr"></div></div></div>
+    <div class="bar-row"><span>FUEL</span><div class="bar"><div id="hud-fuel"></div></div></div>
+    <div class="bar-row"><span>DMG</span><div class="bar"><div id="hud-dmg"></div></div></div>
+  </div>
+</div>
+
+<div id="hud-keys" class="panel">
+  <b>W/S</b> throttle &nbsp; <b>←→↑↓</b> pitch / bank &nbsp; <b>Space</b> airbrake<br>
+  <b>X</b> drop cargo &nbsp; <b>C</b> camera &nbsp; <b>P</b> pause &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute<br>
+  Mouse steers too. Fly the canyon north to the mesa strip
+</div>
+
+<div id="hud-banner"></div>
+<div id="hud-drop"></div>
+<div id="hud-feed"></div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
